@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Warung Rush 3D — Antar Order, Hindari Rintangan!</title>
+<meta name="description" content="Game 3D: kendarai skuter antar-order menyusuri jalanan Indonesia, kumpulkan crate pesanan, hindari cone dan barrier dalam 60 detik." />
+<style>
+  :root{
+    --ink:#17202b; --paper:#fff7e8; --accent:#e63b2e; --accent2:#ffb020;
+    --teal:#0e7c86; --card:rgba(23,32,43,.72); --card-line:rgba(255,255,255,.18);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#87c5e8;
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;color:#fff;}
+  #game-canvas{position:fixed;inset:0;display:block;touch-action:none;}
+
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:5;
+    padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 12px;}
+  .hud-row{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;}
+  .hud-card{background:var(--card);border:1px solid var(--card-line);border-radius:14px;
+    padding:8px 14px;backdrop-filter:blur(6px);min-width:92px;text-align:center;
+    box-shadow:0 4px 18px rgba(0,0,0,.25);}
+  .hud-card .label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.75;font-weight:700;}
+  .hud-card .value{font-size:26px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;}
+  #hud-time .value{color:var(--accent2);}
+  #hud-time.danger .value{color:#ff5a4d;animation:pulse .5s infinite alternate;}
+  @keyframes pulse{from{transform:scale(1)}to{transform:scale(1.12)}}
+  #hud-combo .value{color:#7ee08a;}
+  #hud-lives .value{font-size:20px;letter-spacing:2px;}
+  .hud-mid{display:flex;flex-direction:column;align-items:center;gap:6px;}
+  #combo-bar-wrap{width:150px;height:8px;background:rgba(255,255,255,.18);border-radius:99px;overflow:hidden;}
+  #combo-bar{height:100%;width:0%;background:linear-gradient(90deg,#7ee08a,#ffb020);border-radius:99px;transition:width .1s linear;}
+  #speed-wrap{width:150px;height:8px;background:rgba(255,255,255,.18);border-radius:99px;overflow:hidden;}
+  #speed-bar{height:100%;width:30%;background:linear-gradient(90deg,#0e7c86,#39c2d7);border-radius:99px;}
+  .hud-sub{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;opacity:.85;text-shadow:0 1px 4px rgba(0,0,0,.5);}
+
+  #toast{position:fixed;left:50%;top:24%;transform:translate(-50%,-50%) scale(.9);z-index:6;
+    font-size:clamp(22px,5vw,40px);font-weight:900;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.35),0 6px 22px rgba(0,0,0,.45);
+    opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;text-align:center;white-space:nowrap;}
+  #toast.show{opacity:1;transform:translate(-50%,-50%) scale(1);}
+
+  .icon-btn{pointer-events:auto;cursor:pointer;border:1px solid var(--card-line);background:var(--card);
+    color:#fff;border-radius:12px;width:44px;height:44px;font-size:19px;line-height:1;
+    display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);}
+  .icon-btn:active{transform:scale(.94);}
+  #top-right{display:flex;flex-direction:column;gap:8px;align-items:flex-end;}
+  #top-right .btn-row{display:flex;gap:8px;}
+
+  /* ---------- Touch controls ---------- */
+  #touch-controls{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);
+    display:none;justify-content:space-between;padding:0 16px;z-index:5;pointer-events:none;}
+  body.playing #touch-controls{display:flex;}
+  .touch-btn{pointer-events:auto;width:76px;height:76px;border-radius:50%;border:2px solid rgba(255,255,255,.45);
+    background:rgba(23,32,43,.45);color:#fff;font-size:32px;font-weight:800;backdrop-filter:blur(4px);
+    display:flex;align-items:center;justify-content:center;user-select:none;touch-action:none;}
+  .touch-btn.held{background:rgba(230,59,46,.65);transform:scale(.95);}
+  @media (hover:hover) and (pointer:fine){ .touch-btn{opacity:.55;} }
+
+  /* ---------- Overlays ---------- */
+  .overlay{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;
+    padding:18px;background:radial-gradient(ellipse at center,rgba(10,18,28,.18),rgba(10,18,28,.55));}
+  .overlay.hidden{display:none;}
+  .panel{background:var(--paper);color:var(--ink);border-radius:22px;max-width:520px;width:100%;
+    padding:28px 28px 24px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.45);
+    border-top:8px solid var(--accent);max-height:92vh;overflow:auto;}
+  .panel .kicker{font-size:12px;font-weight:800;letter-spacing:.22em;text-transform:uppercase;color:var(--teal);}
+  .panel h1{margin:6px 0 4px;font-size:clamp(34px,8vw,52px);line-height:1.02;font-weight:900;}
+  .panel h1 .rush{color:var(--accent);}
+  .panel p{margin:10px 0;font-size:15.5px;line-height:1.55;color:#3c4756;}
+  .rules{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0 4px;}
+  .rule{background:#fff;border:1.5px solid #ead9bd;border-radius:12px;padding:8px 12px;font-size:13px;font-weight:700;}
+  .keys{font-size:13px;color:#5a6577;margin-top:12px;line-height:1.9;}
+  kbd{background:var(--ink);color:#fff;border-radius:6px;padding:2px 8px;font-family:inherit;font-weight:700;font-size:12px;}
+  .big-btn{cursor:pointer;border:none;border-radius:16px;padding:16px 38px;margin-top:18px;
+    font-size:20px;font-weight:900;letter-spacing:.02em;color:#fff;
+    background:linear-gradient(180deg,#f0513f,var(--accent));box-shadow:0 8px 0 #a82318,0 16px 30px rgba(230,59,46,.4);
+    transition:transform .08s,box-shadow .08s;}
+  .big-btn:hover{transform:translateY(-2px);}
+  .big-btn:active{transform:translateY(5px);box-shadow:0 3px 0 #a82318,0 8px 18px rgba(230,59,46,.4);}
+  .final-score{font-size:clamp(44px,11vw,68px);font-weight:900;line-height:1;color:var(--accent);margin:8px 0 2px;}
+  .stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 4px;}
+  .stat{background:#fff;border:1.5px solid #ead9bd;border-radius:12px;padding:10px 4px;}
+  .stat .n{font-size:22px;font-weight:900;}
+  .stat .t{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#7a8494;}
+  #best-line{font-weight:800;color:var(--teal);}
+  .foot-note{font-size:12px;color:#8a93a3;margin-top:14px;}
+</style>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-row">
+    <div class="hud-card" id="hud-score"><div class="label">Skor</div><div class="value" id="score-val">0</div></div>
+    <div class="hud-mid">
+      <div class="hud-card" id="hud-time"><div class="label">Waktu</div><div class="value" id="time-val">60</div></div>
+      <div class="hud-sub">Combo <span id="combo-val">×1</span></div>
+      <div id="combo-bar-wrap"><div id="combo-bar"></div></div>
+      <div class="hud-sub">Kecepatan</div>
+      <div id="speed-wrap"><div id="speed-bar"></div></div>
+    </div>
+    <div id="top-right">
+      <div class="btn-row">
+        <button class="icon-btn" id="btn-mute" title="Suara on/off" aria-label="Suara">🔊</button>
+        <button class="icon-btn" id="btn-pause" title="Jeda (P)" aria-label="Jeda">⏸</button>
+      </div>
+      <div class="hud-card" id="hud-lives"><div class="label">Nyawa</div><div class="value" id="lives-val">♥♥♥</div></div>
+      <div class="hud-card"><div class="label">📦 Order</div><div class="value" id="crates-val">0</div></div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<!-- Touch steering -->
+<div id="touch-controls">
+  <div class="touch-btn" id="touch-left" aria-label="Belok kiri">◀</div>
+  <div class="touch-btn" id="touch-right" aria-label="Belok kanan">▶</div>
+</div>
+
+<!-- Start overlay -->
+<div class="overlay" id="overlay-start">
+  <div class="panel">
+    <div class="kicker">Meshy Z-Axis Awards · Gaming</div>
+    <h1>WARUNG <span class="rush">RUSH</span> 3D</h1>
+    <p>Kamu kurir skuter antar-order. Gas menyusuri jalanan, ambil <b>crate pesanan 📦</b>
+       sebanyak-banyaknya, dan jangan sampai nabrak <b>cone</b> atau <b>barrier</b>!</p>
+    <div class="rules">
+      <div class="rule">⏱ 60 detik</div>
+      <div class="rule">📦 Crate = poin + combo</div>
+      <div class="rule">🚧 Nabrak = −1 nyawa</div>
+      <div class="rule">🔥 Combo naikkan poin</div>
+    </div>
+    <div class="keys">
+      <kbd>◀</kbd> <kbd>▶</kbd> / <kbd>A</kbd> <kbd>D</kbd> belok &nbsp;·&nbsp;
+      <kbd>▲</kbd> gas &nbsp;·&nbsp; <kbd>▼</kbd> rem &nbsp;·&nbsp; <kbd>P</kbd> jeda<br/>
+      Di HP: tahan tombol ◀ ▶ atau geser jari di layar.
+    </div>
+    <button class="big-btn" id="btn-start">🛵 GAS ANTAR!</button>
+    <div class="foot-note" id="best-line-start"></div>
+  </div>
+</div>
+
+<!-- Pause overlay -->
+<div class="overlay hidden" id="overlay-pause">
+  <div class="panel">
+    <div class="kicker">Istirahat dulu</div>
+    <h1>JEDA ☕</h1>
+    <p>Orderan menunggu. Lanjut gas?</p>
+    <button class="big-btn" id="btn-resume">LANJUT ▶</button>
+    <div class="keys">atau tekan <kbd>P</kbd></div>
+  </div>
+</div>
+
+<!-- Game over overlay -->
+<div class="overlay hidden" id="overlay-over">
+  <div class="panel">
+    <div class="kicker" id="over-reason">Waktu habis!</div>
+    <h1>SELESAI 🏁</h1>
+    <div class="final-score" id="final-score">0</div>
+    <div id="best-line"></div>
+    <div class="stat-grid">
+      <div class="stat"><div class="n" id="stat-crates">0</div><div class="t">📦 Order</div></div>
+      <div class="stat"><div class="n" id="stat-combo">×1</div><div class="t">🔥 Combo maks</div></div>
+      <div class="stat"><div class="n" id="stat-crashes">0</div><div class="t">💥 Tabrakan</div></div>
+    </div>
+    <button class="big-btn" id="btn-restart">↻ ANTAR LAGI</button>
+    <div class="keys">atau tekan <kbd>R</kbd> / <kbd>Enter</kbd></div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+/* =====================================================================
+   WARUNG RUSH 3D
+   ---------------------------------------------------------------------
+   Semua aset visual saat ini PROCEDURAL (geometri Three.js buatan
+   sendiri, tanpa aset berhak cipta). Untuk mengganti placeholder
+   dengan model GLB hasil Meshy:
+
+   1. Taruh file .glb di folder  assets/  (nama lihat ASSET_MANIFEST).
+   2. Ubah USE_MESHY_ASSETS menjadi true.
+   3. Sesuaikan scale / rotationY / yOffset di manifest bila perlu.
+
+   Kalau file GLB tidak ada / gagal dimuat, game otomatis fallback ke
+   builder prosedural — game tetap jalan.
+   ===================================================================== */
+const USE_MESHY_ASSETS = true;
+
+const ASSET_MANIFEST = {
+  scooter:  { path: 'assets/scooter.glb',      scale: 1.25, rotationY: Math.PI, ground: true,  palette: ['#0e7c86','#f4a259','#22333b'] },
+  warung:   { path: 'assets/warung-stall.glb', scale: 2.4,  rotationY: 0,       ground: true,  palette: ['#8a5a2b','#c0392b','#f7e3b0'] },
+  crate:    { path: 'assets/order-crate.glb',  scale: 0.55, rotationY: 0,       ground: false, palette: ['#e67e22','#f39c12','#d35400'] },
+  cone:     { path: 'assets/traffic-cone.glb', scale: 0.55, rotationY: 0,       ground: true,  palette: ['#e63b2e','#ffffff','#e63b2e'] },
+  barrier:  { path: 'assets/barrier.glb',      scale: 1.35, rotationY: 0,       ground: true,  palette: ['#e63b2e','#ffffff','#e63b2e'] },
+  customer: { path: 'assets/customer.glb',     scale: 0.95, rotationY: 0,       ground: true,  palette: ['#2e6fb7','#f2c14e','#7a4a21'] },
+};
+
+/* ---------------- Konfigurasi gameplay ---------------- */
+const CONFIG = {
+  roundSeconds: 60,
+  roadHalfWidth: 4.4,          // batas gerak pemain di sumbu X
+  lanes: [-3.4, 0, 3.4],
+  playerZ: 2,
+  spawnZ: -135,
+  despawnZ: 16,
+  baseSpeed: 19,
+  maxSpeed: 36,
+  steerSpeed: 13,
+  comboWindow: 4,              // detik sebelum combo hangus
+  startLives: 3,
+};
+
+/* ---------------- DOM ---------------- */
+const $ = (id) => document.getElementById(id);
+const els = {
+  canvas: $('game-canvas'), score: $('score-val'), time: $('time-val'),
+  timeCard: $('hud-time'), combo: $('combo-val'), comboBar: $('combo-bar'),
+  speedBar: $('speed-bar'), lives: $('lives-val'), crates: $('crates-val'),
+  toast: $('toast'),
+  overlayStart: $('overlay-start'), overlayPause: $('overlay-pause'), overlayOver: $('overlay-over'),
+};
+
+/* ---------------- Audio prosedural (WebAudio, tanpa file) ---------------- */
+const AudioFX = {
+  ctx: null, muted: false,
+  ensure() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+  },
+  tone(freq, dur = 0.12, type = 'sine', vol = 0.16, slideTo = null) {
+    if (this.muted || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(freq, t);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(gain).connect(this.ctx.destination);
+    osc.start(t); osc.stop(t + dur + 0.02);
+  },
+  pickup(combo) { const base = 620 + Math.min(combo, 12) * 45; this.tone(base, .1, 'sine', .18); this.tone(base * 1.5, .14, 'sine', .14); },
+  crash() { this.tone(160, .28, 'sawtooth', .22, 55); this.tone(90, .3, 'square', .12, 40); },
+  count() { this.tone(440, .09, 'square', .1); },
+  go() { this.tone(880, .22, 'square', .14); },
+  over() { [523, 440, 349, 262].forEach((f, i) => setTimeout(() => this.tone(f, .24, 'triangle', .16), i * 170)); },
+};
+
+/* ---------------- Three.js setup ---------------- */
+const renderer = new THREE.WebGLRenderer({ canvas: els.canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87c5e8);
+scene.fog = new THREE.Fog(0xa8d4ee, 55, 165);
+
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 400);
+const CAM_BASE = new THREE.Vector3(0, 6.4, 11.5);
+camera.position.copy(CAM_BASE);
+
+const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x8a7a5a, 0.95);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff2d8, 2.1);
+sun.position.set(18, 30, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -26; sun.shadow.camera.right = 26;
+sun.shadow.camera.top = 30; sun.shadow.camera.bottom = -30;
+sun.shadow.camera.far = 90;
+scene.add(sun);
+scene.add(new THREE.AmbientLight(0xffffff, 0.25));
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ---------------- Helper material & bentuk ---------------- */
+const matCache = new Map();
+function mat(color, opts = {}) {
+  const key = color + JSON.stringify(opts);
+  if (!matCache.has(key)) {
+    matCache.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0.02, ...opts }));
+  }
+  return matCache.get(key);
+}
+function box(w, h, d, color, x = 0, y = 0, z = 0, opts = {}) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), opts.material || mat(color, opts.matOpts));
+  m.position.set(x, y, z);
+  m.castShadow = opts.cast !== false; m.receiveShadow = true;
+  if (opts.rx) m.rotation.x = opts.rx;
+  if (opts.ry) m.rotation.y = opts.ry;
+  if (opts.rz) m.rotation.z = opts.rz;
+  return m;
+}
+function cyl(rt, rb, h, color, x = 0, y = 0, z = 0, opts = {}) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, opts.seg || 18), opts.material || mat(color, opts.matOpts));
+  m.position.set(x, y, z);
+  m.castShadow = opts.cast !== false; m.receiveShadow = true;
+  if (opts.rx) m.rotation.x = opts.rx;
+  if (opts.ry) m.rotation.y = opts.ry;
+  if (opts.rz) m.rotation.z = opts.rz;
+  return m;
+}
+function ball(r, color, x = 0, y = 0, z = 0, opts = {}) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 16), opts.material || mat(color, opts.matOpts));
+  m.position.set(x, y, z);
+  m.castShadow = opts.cast !== false;
+  if (opts.sx || opts.sy || opts.sz) m.scale.set(opts.sx || 1, opts.sy || 1, opts.sz || 1);
+  return m;
+}
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+/* Tekstur papan nama warung (canvas, karya sendiri) */
+const signCache = new Map();
+function signTexture(text, bg, fg = '#ffffff') {
+  const key = text + bg;
+  if (signCache.has(key)) return signCache.get(key);
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, 512, 128);
+  g.strokeStyle = fg; g.lineWidth = 8; g.strokeRect(10, 10, 492, 108);
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '900 54px "Segoe UI", Arial, sans-serif';
+  g.fillText(text, 256, 68, 470);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  signCache.set(key, tex);
+  return tex;
+}
+function signPlane(text, bg, w = 3.4, h = 0.85) {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshStandardMaterial({ map: signTexture(text, bg), roughness: 0.7 })
+  );
+  m.castShadow = false;
+  return m;
+}
+
+/* =====================================================================
+   BUILDER PROSEDURAL — placeholder pengganti aset Meshy.
+   Setiap builder mengembalikan THREE.Group dengan origin di tanah
+   (y=0 di permukaan jalan) dan menghadap +Z (ke arah kamera),
+   kecuali skuter yang menghadap -Z (arah jalan).
+   ===================================================================== */
+const WARUNG_NAMES = [
+  ['WARUNG MAKMUR', '#c0392b'], ['KOPI SENJA', '#6c3f21'], ['NASI PADANG', '#1e7a46'],
+  ['SATE MADURA', '#b45f06'], ['BAKSO SOLO', '#0e7c86'], ['ES TEH JUMBO', '#2471a3'],
+  ['MIE AYAM', '#7d3c98'], ['WARTEG BAHARI', '#c2185b'], ['ROTI BAKAR', '#935116'],
+  ['SOTO LAMONGAN', '#117a65'],
+];
+const AWNING_COLORS = [0xe63b2e, 0xffb020, 0x0e7c86, 0x2e9e5b, 0x2471a3, 0xc2185b];
+
+function buildWarung() {
+  const g = new THREE.Group();
+  const [name, signBg] = pick(WARUNG_NAMES);
+  const awning = pick(AWNING_COLORS);
+  const wall = pick([0xf6e3c5, 0xfdebd0, 0xd6eaf8, 0xfadbd8, 0xd5f5e3]);
+  g.add(box(4.6, 2.6, 2.6, wall, 0, 1.3, -0.6));                    // badan warung
+  g.add(box(4.8, 0.18, 3.0, 0x8a5a33, 0, 2.68, -0.6));             // lis atap
+  g.add(box(4.4, 1.05, 0.9, 0x9c6b3f, 0, 0.55, 1.15));             // etalase / meja
+  g.add(box(4.4, 0.1, 1.0, 0xd9b380, 0, 1.12, 1.15));              // permukaan meja
+  // makanan di etalase: piring-piring kecil warna-warni
+  for (let i = 0; i < 6; i++) {
+    g.add(cyl(0.21, 0.15, 0.09, pick([0xf39c12, 0xe74c3c, 0x27ae60, 0xf1c40f, 0xec7063]),
+      -1.8 + i * 0.72, 1.22, 1.15, { seg: 12 }));
+  }
+  // tiang + awning miring bergaris
+  [-2.15, 2.15].forEach((x) => g.add(cyl(0.06, 0.06, 3.1, 0x6e4a2f, x, 1.55, 1.85)));
+  for (let i = 0; i < 6; i++) {
+    const stripe = box(0.82, 0.07, 2.5, i % 2 ? 0xffffff : awning, -2.05 + i * 0.82, 3.18, 0.85, { rx: 0.32 });
+    g.add(stripe);
+  }
+  const sign = signPlane(name, signBg, 4.2, 0.95);
+  sign.position.set(0, 3.55, 0.4); g.add(sign);
+  g.add(box(4.35, 1.05, 0.1, 0x5d4037, 0, 3.55, 0.33));            // papan belakang sign
+  // bangku plastik + crate tumpuk di samping
+  [-1.5, -0.5, 0.6, 1.6].forEach((x) => g.add(cyl(0.26, 0.3, 0.5, pick(AWNING_COLORS), x, 0.25, 2.15, { seg: 12 })));
+  g.add(box(0.62, 0.42, 0.62, 0x2471a3, 2.55, 0.21, 1.2));
+  g.add(box(0.62, 0.42, 0.62, 0xe63b2e, 2.55, 0.63, 1.2, { ry: 0.3 }));
+  // lampu gantung
+  for (let i = 0; i < 4; i++) {
+    g.add(ball(0.09, 0xffd97a, -1.6 + i * 1.07, 2.72, 1.8,
+      { matOpts: { emissive: 0xffb020, emissiveIntensity: 0.9 }, cast: false }));
+  }
+  return g;
+}
+
+function buildBuilding() {
+  const g = new THREE.Group();
+  const w = rand(4.5, 6.5), h = rand(6, 15), d = rand(4, 6);
+  const color = pick([0xf2d8b3, 0xdfe8f0, 0xf5cba7, 0xd5dbdb, 0xfad7d0, 0xcfe8d8]);
+  g.add(box(w, h, d, color, 0, h / 2, 0));
+  g.add(box(w + 0.3, 0.35, d + 0.3, 0xb03a2e, 0, h + 0.17, 0));     // atap
+  const cols = Math.max(2, Math.floor(w / 1.3));
+  const rows = Math.max(2, Math.floor(h / 1.9));
+  const winMat = mat(0x2e4a5e, { roughness: 0.25, metalness: 0.35 });
+  const litMat = mat(0xffd97a, { emissive: 0xffb020, emissiveIntensity: 0.55 });
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.95), Math.random() < 0.22 ? litMat : winMat);
+      win.position.set(-w / 2 + (c + 0.5) * (w / cols), 1.4 + r * ((h - 2) / rows), d / 2 + 0.02);
+      g.add(win);
+    }
+  }
+  g.add(box(1.1, 2.1, 0.12, 0x5d4037, 0, 1.05, d / 2 + 0.03));     // pintu
+  if (Math.random() < 0.6) {                                        // unit AC
+    g.add(box(0.8, 0.6, 0.35, 0xecf0f1, rand(-w / 3, w / 3), rand(2.5, h - 1), d / 2 + 0.2));
+  }
+  return g;
+}
+
+function buildTree() {
+  const g = new THREE.Group();
+  g.add(cyl(0.14, 0.22, 1.9, 0x6e4a2f, 0, 0.95, 0));
+  const greens = [0x2e9e5b, 0x27ae60, 0x58b368, 0x1e8449];
+  g.add(ball(rand(1.0, 1.3), pick(greens), 0, 2.7, 0));
+  g.add(ball(rand(0.7, 0.95), pick(greens), rand(-0.7, 0.7), 3.4, rand(-0.4, 0.4)));
+  g.add(ball(rand(0.55, 0.8), pick(greens), rand(-0.9, 0.9), 2.2, rand(-0.5, 0.5)));
+  g.add(cyl(0.55, 0.65, 0.4, 0xb03a2e, 0, 0.2, 0, { seg: 14 }));    // pot trotoar
+  return g;
+}
+
+function buildLamp() {
+  const g = new THREE.Group();
+  g.add(cyl(0.07, 0.1, 4.6, 0x455a64, 0, 2.3, 0));
+  g.add(box(1.3, 0.09, 0.09, 0x455a64, 0.6, 4.6, 0));
+  g.add(ball(0.17, 0xfff3c4, 1.22, 4.48, 0,
+    { matOpts: { emissive: 0xffd97a, emissiveIntensity: 1.1 }, cast: false }));
+  return g;
+}
+
+function buildCustomer() {
+  const g = new THREE.Group();
+  const shirt = pick([0xe63b2e, 0x2471a3, 0xf39c12, 0x27ae60, 0x8e44ad, 0xecf0f1]);
+  const pants = pick([0x2c3e50, 0x5d4037, 0x34495e, 0x7f8c8d]);
+  const skin = pick([0xc68642, 0xa0662c, 0xe0ac69, 0x8d5524]);
+  g.add(cyl(0.13, 0.15, 0.78, pants, -0.16, 0.39, 0));              // kaki
+  g.add(cyl(0.13, 0.15, 0.78, pants, 0.16, 0.39, 0));
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.55, 6, 14), mat(shirt));
+  torso.position.y = 1.18; torso.castShadow = true; g.add(torso);
+  g.add(ball(0.27, skin, 0, 1.86, 0));                              // kepala
+  g.add(ball(0.29, pick(AWNING_COLORS), 0, 1.98, 0, { sy: 0.55 })); // topi
+  g.add(box(0.42, 0.05, 0.3, 0x17202b, 0, 1.92, 0.3));              // lidah topi
+  // lengan kiri turun, lengan kanan melambai (dianimasikan)
+  const armL = cyl(0.09, 0.09, 0.62, shirt, -0.42, 1.12, 0, { rz: 0.25 }); g.add(armL);
+  const armPivot = new THREE.Group(); armPivot.name = 'waveArm'; armPivot.position.set(0.38, 1.42, 0);
+  const armR = cyl(0.09, 0.09, 0.62, shirt, 0.14, 0.28, 0, { rz: -0.5 });
+  armPivot.add(armR); g.add(armPivot);
+  g.userData.waveArm = armPivot;
+  g.add(box(0.4, 0.5, 0.22, 0xf5b041, -0.55, 0.62, 0.1));           // kantong belanja
+  return g;
+}
+
+function buildScooter() {
+  const g = new THREE.Group();
+  const bodyColor = 0xe63b2e;
+  // roda (referensi disimpan untuk animasi putar)
+  const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.2, 22);
+  const tyreMat = mat(0x1c242e, { roughness: 0.95 });
+  const hubMat = mat(0xd5dbdb, { roughness: 0.35, metalness: 0.6 });
+  function wheel(z) {
+    const w = new THREE.Group();
+    const tyre = new THREE.Mesh(wheelGeo, tyreMat);
+    tyre.rotation.z = Math.PI / 2; tyre.castShadow = true; w.add(tyre);
+    const hub = cyl(0.15, 0.15, 0.22, 0, 0, 0, 0, { material: hubMat, rz: Math.PI / 2 });
+    w.add(hub);
+    w.position.set(0, 0.34, z);
+    return w;
+  }
+  const wheelF = wheel(-0.95), wheelR = wheel(0.85);
+  g.add(wheelF, wheelR);
+  g.userData.wheels = [wheelF, wheelR];
+
+  g.add(box(0.52, 0.34, 1.7, bodyColor, 0, 0.52, 0.05));            // dek + bodi bawah
+  const nose = ball(0.42, bodyColor, 0, 0.78, -0.82, { sx: 0.72, sy: 1.05, sz: 0.85 });
+  g.add(nose);                                                      // tameng depan
+  g.add(box(0.46, 0.1, 0.7, 0xffffff, 0, 0.86, -0.55, { rx: -0.5 })); // panel putih
+  g.add(ball(0.13, 0xfff3c4, 0, 0.95, -1.12,
+    { matOpts: { emissive: 0xffd97a, emissiveIntensity: 1.2 }, cast: false })); // lampu depan
+  g.add(box(0.56, 0.16, 0.95, 0x2c3e50, 0, 0.95, 0.42));            // jok
+  g.add(cyl(0.05, 0.05, 0.62, 0x455a64, 0, 1.22, -0.72, { rx: 0.35 })); // tiang setang
+  g.add(cyl(0.045, 0.045, 0.95, 0x2c3e50, 0, 1.48, -0.82, { rz: Math.PI / 2 })); // setang
+  [-0.52, 0.52].forEach((x) => {                                    // spion
+    g.add(cyl(0.025, 0.025, 0.34, 0x2c3e50, x, 1.66, -0.82, { rz: x > 0 ? -0.4 : 0.4 }));
+    g.add(ball(0.1, 0xaed6f1, x * 1.12, 1.84, -0.82, { sx: 1, sy: 0.75, sz: 0.35 }));
+  });
+  g.add(box(0.4, 0.12, 0.06, 0xff2d20, 0, 0.72, 1.02,
+    { matOpts: { emissive: 0xff2d20, emissiveIntensity: 0.8 }, cast: false })); // lampu belakang
+
+  // box antar-order besar di belakang + label
+  const delivery = new THREE.Group(); delivery.position.set(0, 1.42, 1.05);
+  delivery.add(box(0.95, 0.95, 0.85, 0x0e7c86, 0, 0, 0));
+  delivery.add(box(1.0, 0.12, 0.9, 0xffb020, 0, 0.52, 0));
+  const label = signPlane('ANTAR!', '#ffb020', 0.8, 0.34);
+  label.material = new THREE.MeshStandardMaterial({ map: signTexture('ANTAR!', '#ffb020', '#17202b'), roughness: 0.7 });
+  label.position.set(0, 0.05, 0.44); delivery.add(label);
+  g.add(delivery);
+  g.userData.deliveryBox = delivery;
+
+  // pengendara
+  const rider = new THREE.Group();
+  const jacket = 0x0e7c86, skin = 0xc68642;
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.5, 6, 14), mat(jacket));
+  torso.position.set(0, 1.55, 0.38); torso.rotation.x = 0.28; torso.castShadow = true; rider.add(torso);
+  [-1, 1].forEach((s) => {
+    rider.add(cyl(0.11, 0.12, 0.72, 0x2c3e50, s * 0.3, 0.78, -0.05, { rx: 0.9 }));   // paha
+    rider.add(cyl(0.09, 0.1, 0.55, 0x2c3e50, s * 0.32, 0.42, -0.32));                // betis
+    rider.add(box(0.16, 0.1, 0.34, 0xffffff, s * 0.32, 0.16, -0.42));                // sepatu
+    rider.add(cyl(0.09, 0.09, 0.68, jacket, s * 0.4, 1.42, -0.28, { rx: 1.05, rz: s * 0.18 })); // lengan ke setang
+    rider.add(ball(0.1, skin, s * 0.46, 1.47, -0.8));                                // tangan
+  });
+  rider.add(ball(0.28, skin, 0, 2.12, 0.18));                        // kepala
+  rider.add(ball(0.34, 0xffb020, 0, 2.2, 0.16, { sy: 0.88 }));       // helm
+  rider.add(box(0.5, 0.2, 0.05, 0x2e4a5e, 0, 2.14, -0.14,
+    { matOpts: { roughness: 0.2, metalness: 0.4 } }));               // visor
+  g.add(rider);
+  g.userData.rider = rider;
+  return g;
+}
+
+function buildCrate() {
+  const g = new THREE.Group();
+  g.add(box(0.85, 0.85, 0.85, 0xd9903f, 0, 0, 0));                  // kardus
+  const tape = 0xb9772e;
+  g.add(box(0.9, 0.14, 0.9, tape, 0, 0.4, 0));
+  g.add(box(0.9, 0.14, 0.9, tape, 0, -0.4, 0));
+  g.add(box(0.16, 0.9, 0.9, tape, 0, 0, 0));
+  const label = signPlane('ORDER', '#ffffff', 0.66, 0.3);
+  label.material = new THREE.MeshStandardMaterial({ map: signTexture('ORDER', '#ffffff', '#c0392b'), roughness: 0.7 });
+  label.position.set(0, 0.05, 0.44); g.add(label);
+  const label2 = label.clone(); label2.rotation.y = Math.PI; label2.position.z = -0.44; g.add(label2);
+  // cincin cahaya penanda agar crate gampang terlihat
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.78, 0.05, 10, 32),
+    mat(0xffd97a, { emissive: 0xffb020, emissiveIntensity: 0.9 })
+  );
+  ring.name = 'crateRing';
+  ring.rotation.x = Math.PI / 2; ring.position.y = -0.62;
+  g.add(ring);
+  g.userData.ring = ring;
+  return g;
+}
+
+function buildCone() {
+  const g = new THREE.Group();
+  g.add(box(0.72, 0.09, 0.72, 0xd35400, 0, 0.045, 0));
+  g.add(cyl(0.07, 0.34, 0.95, 0xe67e22, 0, 0.55, 0, { seg: 20 }));
+  g.add(cyl(0.185, 0.26, 0.24, 0xffffff, 0, 0.55, 0, { seg: 20 })); // garis putih reflektif
+  g.add(cyl(0.075, 0.12, 0.16, 0xffffff, 0, 0.92, 0, { seg: 20 }));
+  return g;
+}
+
+function buildBarrier() {
+  const g = new THREE.Group();
+  [-1.05, 1.05].forEach((x) => {
+    g.add(box(0.16, 1.05, 0.16, 0x455a64, x, 0.52, 0));
+    g.add(box(0.55, 0.1, 0.7, 0x455a64, x, 0.05, 0));
+  });
+  for (let i = 0; i < 6; i++) {                                     // papan belang merah-putih
+    g.add(box(0.42, 0.42, 0.09, i % 2 ? 0xffffff : 0xe63b2e, -1.05 + i * 0.42, 0.88, 0));
+    g.add(box(0.42, 0.3, 0.09, i % 2 ? 0xe63b2e : 0xffffff, -1.05 + i * 0.42, 0.45, 0));
+  }
+  [-0.7, 0, 0.7].forEach((x) => g.add(ball(0.09, 0xffd97a, x, 1.22, 0,
+    { matOpts: { emissive: 0xffb020, emissiveIntensity: 1 }, cast: false })));
+  return g;
+}
+
+const PROCEDURAL_BUILDERS = {
+  scooter: buildScooter, warung: buildWarung, crate: buildCrate,
+  cone: buildCone, barrier: buildBarrier, customer: buildCustomer,
+};
+
+/* ---------------- Loader aset Meshy (GLB) + fallback prosedural ---------------- */
+const gltfLoader = new GLTFLoader();
+async function loadTemplate(key) {
+  const spec = ASSET_MANIFEST[key];
+  const builder = PROCEDURAL_BUILDERS[key];
+  if (!USE_MESHY_ASSETS || !spec) return builder();
+  try {
+    const gltf = await gltfLoader.loadAsync(spec.path);
+    const wrap = new THREE.Group();
+    const model = gltf.scene;
+    // Meshy Lite GLBs are untextured position-only geometry: compute normals
+    // and apply an in-engine palette by height band so assets read clearly.
+    const bbox = new THREE.Box3().setFromObject(model);
+    const size = bbox.getSize(new THREE.Vector3());
+    const center = bbox.getCenter(new THREE.Vector3());
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true;
+      const geo = o.geometry;
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      const pos = geo.attributes.position;
+      const colors = new Float32Array(pos.count * 3);
+      const pal = (spec.palette || ['#cccccc']).map((c) => new THREE.Color(c));
+      for (let i = 0; i < pos.count; i++) {
+        const t = size.y > 0 ? (pos.getY(i) - bbox.min.y) / size.y : 0;
+        const band = key === 'barrier'
+          ? (Math.floor(((pos.getX(i) - bbox.min.x) / Math.max(size.x, .001)) * 6) % 2)
+          : (t < 0.45 ? 0 : t < 0.78 ? 1 : 2);
+        const c = pal[Math.min(band, pal.length - 1)];
+        colors.set([c.r, c.g, c.b], i * 3);
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      o.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.02 });
+    });
+    model.scale.setScalar(spec.scale || 1);
+    model.rotation.y = spec.rotationY || 0;
+    model.position.x = -center.x * (spec.scale || 1);
+    model.position.z = -center.z * (spec.scale || 1);
+    model.position.y = (spec.ground ? -bbox.min.y : -center.y) * (spec.scale || 1) + (spec.yOffset || 0);
+    wrap.add(model);
+    console.info(`[WarungRush] Aset Meshy dimuat: ${spec.path}`);
+    return wrap;
+  } catch (err) {
+    console.warn(`[WarungRush] Gagal memuat ${spec.path}, pakai placeholder prosedural.`, err);
+    return builder();
+  }
+}
+
+/* ---------------- Lingkungan: jalan, trotoar, langit ---------------- */
+function roadTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#3b424c'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 2600; i++) {                                   // tekstur aspal
+    g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.14)';
+    g.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+  }
+  const u = (x) => ((x + 5.5) / 11) * 512;                          // x dunia -> piksel
+  g.fillStyle = '#f7f3e8';
+  g.fillRect(u(-5.15), 0, 7, 512); g.fillRect(u(5.15) - 7, 0, 7, 512);   // garis tepi
+  g.fillStyle = '#ffb020';
+  g.fillRect(u(-4.85), 0, 4, 512); g.fillRect(u(4.85) - 4, 0, 4, 512);
+  g.fillStyle = '#ffffff';                                          // garis putus antar-lajur
+  [-1.7, 1.7].forEach((x) => g.fillRect(u(x) - 4, 40, 8, 190));
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 13);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  return tex;
+}
+const ROAD_SEGMENT_LEN = 20;                                        // 260 / 13 ulangan
+const roadTex = roadTexture();
+const road = new THREE.Mesh(
+  new THREE.PlaneGeometry(11, 260),
+  new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.95 })
+);
+road.rotation.x = -Math.PI / 2;
+road.position.set(0, 0, -105);
+road.receiveShadow = true;
+scene.add(road);
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), mat(0x7fae56, { roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.06, -110);
+ground.receiveShadow = true;
+scene.add(ground);
+[-1, 1].forEach((s) => {                                            // trotoar
+  const walk = box(2.4, 0.22, 260, 0xcbbfa5, s * 6.7, 0.11, -105, { cast: false });
+  scene.add(walk);
+  const curb = box(0.35, 0.26, 260, 0xe63b2e, s * 5.62, 0.13, -105, { cast: false });
+  scene.add(curb);
+});
+
+/* Latar jauh: gunung, skyline kota, matahari, awan */
+[[-55, 26, 0x5b8a72], [-18, 34, 0x4a7a8c], [30, 30, 0x5b8a72], [68, 24, 0x6b9a7d]].forEach(([x, h, col]) => {
+  const m = new THREE.Mesh(new THREE.ConeGeometry(h * 0.95, h, 5), mat(col, { roughness: 1 }));
+  m.position.set(x, h / 2 - 1, -175); scene.add(m);
+});
+for (let i = 0; i < 26; i++) {
+  const h = rand(9, 30);
+  const b = box(rand(5, 9), h, 5, pick([0x9db8cc, 0xb8c9d6, 0x8fa8bc]), -95 + i * 7.6 + rand(-2, 2), h / 2, -158 + rand(-6, 6), { cast: false });
+  scene.add(b);
+}
+const sunBall = new THREE.Mesh(new THREE.SphereGeometry(6, 24, 18),
+  new THREE.MeshBasicMaterial({ color: 0xffdf8a, fog: false }));
+sunBall.position.set(-42, 38, -170); scene.add(sunBall);
+
+const clouds = [];
+for (let i = 0; i < 9; i++) {
+  const cloud = new THREE.Group();
+  const cm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.92 });
+  for (let j = 0; j < 4; j++) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(rand(1.6, 3), 14, 10), cm);
+    puff.position.set(j * rand(1.6, 2.4) - 3, rand(-0.4, 0.5), rand(-0.8, 0.8));
+    puff.scale.y = 0.55; cloud.add(puff);
+  }
+  cloud.position.set(rand(-70, 70), rand(24, 40), rand(-150, -70));
+  scene.add(cloud); clouds.push(cloud);
+}
+
+/* ---------------- Template aset (Meshy GLB atau prosedural) ---------------- */
+const templates = {};
+for (const key of Object.keys(ASSET_MANIFEST)) {
+  templates[key] = await loadTemplate(key);
+}
+
+/* ---------------- Pemain ---------------- */
+const player = templates.scooter;
+player.position.set(0, 0, CONFIG.playerZ);
+scene.add(player);
+
+/* ---------------- Scenery pinggir jalan (daur ulang) ---------------- */
+const SCENERY_COUNT = 26, SCENERY_SPACING = 6.2;
+const SCENERY_TOTAL = SCENERY_COUNT * SCENERY_SPACING;
+const scenery = [];
+function makeSceneryItem(i) {
+  const side = i % 2 === 0 ? -1 : 1;
+  const roll = Math.random();
+  let type, obj, x;
+  if (roll < 0.36)      { type = 'warung';   obj = templates.warung.clone();   x = side * rand(8.6, 9.4); }
+  else if (roll < 0.58) { type = 'building'; obj = buildBuilding();           x = side * rand(9.2, 10.4); }
+  else if (roll < 0.76) { type = 'tree';     obj = buildTree();               x = side * 6.55; }
+  else if (roll < 0.88) { type = 'lamp';     obj = buildLamp();               x = side * 5.95; }
+  else                  { type = 'customer'; obj = templates.customer.clone(); x = side * 6.35; }
+  if (type === 'lamp') obj.rotation.y = side < 0 ? 0 : Math.PI;
+  else if (type !== 'tree') obj.rotation.y = side < 0 ? Math.PI / 2 - 0.38 : -Math.PI / 2 + 0.38;
+  obj.position.set(x, type === 'tree' || type === 'customer' || type === 'lamp' ? 0.22 : 0, 14 - i * SCENERY_SPACING);
+  scene.add(obj);
+  return { obj, type, side, phase: rand(0, Math.PI * 2) };
+}
+for (let i = 0; i < SCENERY_COUNT; i++) scenery.push(makeSceneryItem(i));
+
+/* ---------------- Partikel ---------------- */
+const particles = [];
+const particleGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+function burst(pos, colors, n = 16, power = 4.5) {
+  for (let i = 0; i < n; i++) {
+    const p = new THREE.Mesh(particleGeo, mat(pick(colors), { emissive: pick(colors), emissiveIntensity: 0.35 }));
+    p.position.copy(pos);
+    p.userData.vel = new THREE.Vector3(rand(-1, 1) * power, rand(2.5, 6), rand(-1, 1) * power);
+    p.userData.life = rand(0.45, 0.85);
+    p.userData.spin = rand(-9, 9);
+    scene.add(p); particles.push(p);
+  }
+}
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.userData.life -= dt;
+    if (p.userData.life <= 0) { scene.remove(p); particles.splice(i, 1); continue; }
+    p.userData.vel.y -= 13 * dt;
+    p.position.addScaledVector(p.userData.vel, dt);
+    if (p.position.y < 0.08) { p.position.y = 0.08; p.userData.vel.y *= -0.4; }
+    p.rotation.x += p.userData.spin * dt; p.rotation.y += p.userData.spin * 0.7 * dt;
+    const s = Math.min(1, p.userData.life * 2.4); p.scale.setScalar(s);
+  }
+}
+
+/* ---------------- State game ---------------- */
+const state = {
+  mode: 'menu',            // menu | playing | paused | over
+  score: 0, scoreFrac: 0, crates: 0, crashes: 0,
+  combo: 0, maxCombo: 0, comboTimer: 0,
+  lives: CONFIG.startLives, timeLeft: CONFIG.roundSeconds, elapsed: 0,
+  speed: 0, playerX: 0, playerVX: 0, invuln: 0, shake: 0,
+  distanceSinceSpawn: 0, nextSpawnIn: 14, lastTickSecond: -1,
+  best: 0,
+};
+try { state.best = Number(localStorage.getItem('warung-rush-best') || 0) || 0; } catch (e) { /* storage diblokir */ }
+const comboMultiplier = () => Math.min(6, 1 + Math.floor(state.combo / 4));
+
+const entities = [];       // {obj, type:'crate'|'cone'|'barrier', x, radius, phase, resolved}
+function spawnEntity(type, laneX, z) {
+  const obj = templates[type].clone();
+  const jitter = type === 'barrier' ? 0 : rand(-0.45, 0.45);
+  const x = THREE.MathUtils.clamp(laneX + jitter, -CONFIG.roadHalfWidth, CONFIG.roadHalfWidth);
+  obj.position.set(x, type === 'crate' ? 0.95 : 0, z);
+  if (type === 'cone') obj.rotation.y = rand(0, Math.PI * 2);
+  scene.add(obj);
+  entities.push({
+    obj, type, x, phase: rand(0, Math.PI * 2), resolved: false,
+    radius: type === 'barrier' ? 1.3 : type === 'crate' ? 0.78 : 0.55,
+  });
+}
+function spawnPattern() {
+  const lanes = [...CONFIG.lanes].sort(() => Math.random() - 0.5);
+  const z = CONFIG.spawnZ;
+  const gentle = state.elapsed < 3.5;
+  const roll = Math.random();
+  if (gentle || roll < 0.42) {
+    // barisan crate di satu lajur — jalur combo
+    const n = 1 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) spawnEntity('crate', lanes[0], z - i * 4.2);
+  } else if (roll < 0.72) {
+    // satu rintangan + crate hadiah di lajur bebas
+    spawnEntity(Math.random() < 0.4 ? 'barrier' : 'cone', lanes[0], z);
+    if (Math.random() < 0.75) spawnEntity('crate', lanes[1], z - rand(0, 3));
+  } else {
+    // dua rintangan, selalu ada satu lajur bebas (+crate di sana)
+    spawnEntity('cone', lanes[0], z);
+    spawnEntity(Math.random() < 0.5 ? 'barrier' : 'cone', lanes[1], z);
+    spawnEntity('crate', lanes[2], z);
+  }
+}
+function clearEntities() {
+  for (const e of entities) scene.remove(e.obj);
+  entities.length = 0;
+}
+
+/* ---------------- Toast & HUD ---------------- */
+let toastTimer = null;
+function toast(text, ms = 1100) {
+  els.toast.textContent = text;
+  els.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => els.toast.classList.remove('show'), ms);
+}
+function updateHUD() {
+  els.score.textContent = Math.floor(state.score).toLocaleString('id-ID');
+  const t = Math.max(0, Math.ceil(state.timeLeft));
+  els.time.textContent = t;
+  els.timeCard.classList.toggle('danger', state.mode === 'playing' && t <= 10);
+  els.combo.textContent = '×' + comboMultiplier() + (state.combo > 1 ? ` (${state.combo})` : '');
+  els.comboBar.style.width = (state.combo > 0 ? (state.comboTimer / CONFIG.comboWindow) * 100 : 0) + '%';
+  els.speedBar.style.width = Math.min(100, (state.speed / (CONFIG.maxSpeed + 8)) * 100) + '%';
+  els.lives.textContent = '♥'.repeat(Math.max(0, state.lives)) + '♡'.repeat(Math.max(0, CONFIG.startLives - state.lives));
+  els.crates.textContent = state.crates;
+}
+function showBest() {
+  const txt = state.best > 0 ? `🏆 Skor terbaik: ${state.best.toLocaleString('id-ID')}` : '';
+  $('best-line-start').textContent = txt;
+}
+
+/* ---------------- Alur game ---------------- */
+function resetRun() {
+  clearEntities();
+  Object.assign(state, {
+    score: 0, scoreFrac: 0, crates: 0, crashes: 0, combo: 0, maxCombo: 0,
+    comboTimer: 0, lives: CONFIG.startLives, timeLeft: CONFIG.roundSeconds,
+    elapsed: 0, playerX: 0, playerVX: 0, invuln: 0, shake: 0,
+    distanceSinceSpawn: 0, nextSpawnIn: 10, lastTickSecond: -1,
+  });
+  player.visible = true;
+  updateHUD();
+}
+function startGame() {
+  AudioFX.ensure();
+  resetRun();
+  state.mode = 'playing';
+  document.body.classList.add('playing');
+  els.overlayStart.classList.add('hidden');
+  els.overlayOver.classList.add('hidden');
+  els.overlayPause.classList.add('hidden');
+  toast('🛵 GAS! Antar ordernya!', 1200);
+  AudioFX.go();
+}
+function endGame(reason) {
+  state.mode = 'over';
+  document.body.classList.remove('playing');
+  const finalScore = Math.floor(state.score);
+  const isBest = finalScore > state.best;
+  if (isBest) {
+    state.best = finalScore;
+    try { localStorage.setItem('warung-rush-best', String(finalScore)); } catch (e) { /* abaikan */ }
+  }
+  $('over-reason').textContent = reason;
+  $('final-score').textContent = finalScore.toLocaleString('id-ID');
+  $('best-line').textContent = isBest && finalScore > 0
+    ? '🎉 Rekor baru!'
+    : `🏆 Skor terbaik: ${state.best.toLocaleString('id-ID')}`;
+  $('stat-crates').textContent = state.crates;
+  $('stat-combo').textContent = '×' + Math.min(6, 1 + Math.floor(state.maxCombo / 4)) + ` (${state.maxCombo})`;
+  $('stat-crashes').textContent = state.crashes;
+  els.overlayOver.classList.remove('hidden');
+  showBest();
+  AudioFX.over();
+}
+function togglePause(force) {
+  if (state.mode === 'playing' || force === true) {
+    if (state.mode !== 'playing') return;
+    state.mode = 'paused';
+    els.overlayPause.classList.remove('hidden');
+  } else if (state.mode === 'paused') {
+    state.mode = 'playing';
+    els.overlayPause.classList.add('hidden');
+    AudioFX.ensure();
+  }
+}
+
+/* ---------------- Input: keyboard, tombol sentuh, geser jari ---------------- */
+const keys = new Set();
+const touchHeld = { left: false, right: false };
+let dragTargetX = null;
+
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '].includes(k)) e.preventDefault();
+  keys.add(k);
+  if (k === 'p' || k === 'escape') togglePause();
+  if (k === 'm') toggleMute();
+  if ((k === 'r' || k === 'enter' || k === ' ') && state.mode === 'over') startGame();
+  else if ((k === 'enter' || k === ' ') && state.mode === 'menu') startGame();
+});
+window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+window.addEventListener('blur', () => { keys.clear(); touchHeld.left = touchHeld.right = false; dragTargetX = null; });
+
+function bindTouchButton(id, side) {
+  const el = $(id);
+  const on = (e) => { e.preventDefault(); touchHeld[side] = true; el.classList.add('held'); AudioFX.ensure(); };
+  const off = (e) => { e.preventDefault(); touchHeld[side] = false; el.classList.remove('held'); };
+  el.addEventListener('pointerdown', on);
+  el.addEventListener('pointerup', off);
+  el.addEventListener('pointerleave', off);
+  el.addEventListener('pointercancel', off);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+bindTouchButton('touch-left', 'left');
+bindTouchButton('touch-right', 'right');
+
+/* Geser jari / mouse di layar = skuter mengikuti posisi horizontal */
+function pointerToRoadX(clientX) {
+  return ((clientX / window.innerWidth) * 2 - 1) * CONFIG.roadHalfWidth * 1.25;
+}
+els.canvas.addEventListener('pointerdown', (e) => {
+  if (state.mode !== 'playing') return;
+  dragTargetX = pointerToRoadX(e.clientX);
+  AudioFX.ensure();
+});
+window.addEventListener('pointermove', (e) => {
+  if (dragTargetX !== null && state.mode === 'playing') dragTargetX = pointerToRoadX(e.clientX);
+});
+window.addEventListener('pointerup', () => { dragTargetX = null; });
+window.addEventListener('pointercancel', () => { dragTargetX = null; });
+
+function toggleMute() {
+  AudioFX.muted = !AudioFX.muted;
+  $('btn-mute').textContent = AudioFX.muted ? '🔇' : '🔊';
+}
+$('btn-start').addEventListener('click', startGame);
+$('btn-restart').addEventListener('click', startGame);
+$('btn-resume').addEventListener('click', () => togglePause());
+$('btn-pause').addEventListener('click', () => togglePause());
+$('btn-mute').addEventListener('click', () => { AudioFX.ensure(); toggleMute(); });
+
+function readSteer() {
+  let steer = 0;
+  if (keys.has('arrowleft') || keys.has('a') || touchHeld.left) steer -= 1;
+  if (keys.has('arrowright') || keys.has('d') || touchHeld.right) steer += 1;
+  if (steer === 0 && dragTargetX !== null) {
+    const diff = dragTargetX - state.playerX;
+    steer = THREE.MathUtils.clamp(diff * 0.55, -1, 1);
+    if (Math.abs(diff) < 0.08) steer = 0;
+  }
+  return steer;
+}
+const boosting = () => keys.has('arrowup') || keys.has('w') || keys.has('shift');
+const braking = () => keys.has('arrowdown') || keys.has('s');
+
+/* ---------------- Tabrakan & pengambilan crate ---------------- */
+function onPickup(e) {
+  state.crates++;
+  state.combo++;
+  state.maxCombo = Math.max(state.maxCombo, state.combo);
+  state.comboTimer = CONFIG.comboWindow;
+  const mult = comboMultiplier();
+  const points = 100 * mult;
+  state.score += points;
+  burst(e.obj.position.clone(), [0xffd97a, 0xffb020, 0x7ee08a, 0xffffff], 18, 4);
+  AudioFX.pickup(state.combo);
+  if (state.combo > 0 && state.combo % 8 === 0) {
+    state.score += 250;
+    toast(`🔥 COMBO ${state.combo}! Bonus +250`, 1300);
+  } else if (mult >= 3) {
+    toast(`📦 +${points}  (×${mult})`, 650);
+  }
+}
+function onCrash(e) {
+  state.crashes++;
+  state.lives--;
+  state.combo = 0; state.comboTimer = 0;
+  state.invuln = 1.4;
+  state.shake = 0.55;
+  burst(new THREE.Vector3(state.playerX, 0.8, CONFIG.playerZ), [0xe63b2e, 0xffb020, 0x95a5a6], 22, 5.5);
+  AudioFX.crash();
+  if (navigator.vibrate) navigator.vibrate(120);
+  toast(state.lives > 0 ? `💥 Nabrak! Nyawa sisa ${state.lives}` : '💥 Nabrak!', 1200);
+  if (state.lives <= 0) endGame('Nyawa habis — skuter masuk bengkel! 🔧');
+}
+
+/* ---------------- Update per frame ---------------- */
+const clock = new THREE.Clock();
+let menuTime = 0;
+
+function update(dt) {
+  const playing = state.mode === 'playing';
+  menuTime += dt;
+
+  /* Kecepatan dunia */
+  let targetSpeed;
+  if (playing) {
+    const ramp = Math.min(CONFIG.maxSpeed, CONFIG.baseSpeed + state.elapsed * 0.24);
+    targetSpeed = ramp + (boosting() ? 7 : 0) - (braking() ? 9 : 0);
+    if (state.invuln > 0.9) targetSpeed *= 0.45;               // melambat sesaat habis nabrak
+  } else if (state.mode === 'menu') targetSpeed = 7;           // mode atraksi di menu
+  else if (state.mode === 'over') targetSpeed = 0;
+  else targetSpeed = 0;                                        // paused
+  state.speed += (targetSpeed - state.speed) * Math.min(1, dt * (playing ? 2.2 : 1.2));
+  const speed = state.speed;
+
+  /* Timer & skor jarak */
+  if (playing) {
+    state.elapsed += dt;
+    state.timeLeft -= dt;
+    state.scoreFrac += speed * dt * 0.55;
+    if (state.scoreFrac >= 1) { const whole = Math.floor(state.scoreFrac); state.score += whole; state.scoreFrac -= whole; }
+    const sec = Math.ceil(state.timeLeft);
+    if (sec <= 5 && sec >= 1 && sec !== state.lastTickSecond) { state.lastTickSecond = sec; AudioFX.count(); }
+    if (state.combo > 0) {
+      state.comboTimer -= dt;
+      if (state.comboTimer <= 0) { state.combo = 0; state.comboTimer = 0; }
+    }
+    if (state.invuln > 0) state.invuln -= dt;
+    if (state.timeLeft <= 0) { state.timeLeft = 0; updateHUD(); endGame('Waktu habis! ⏱'); }
+  }
+
+  /* Gerak pemain */
+  const steer = playing ? readSteer() : 0;
+  const targetVX = steer * CONFIG.steerSpeed;
+  state.playerVX += (targetVX - state.playerVX) * Math.min(1, dt * 9);
+  state.playerX = THREE.MathUtils.clamp(
+    state.playerX + state.playerVX * dt, -CONFIG.roadHalfWidth, CONFIG.roadHalfWidth);
+  if (!playing && state.mode === 'menu') state.playerX = Math.sin(menuTime * 0.55) * 1.6;
+
+  const bob = Math.sin(menuTime * (6 + speed * 0.55)) * 0.022 * Math.min(1, speed / 12);
+  player.position.set(state.playerX, bob, CONFIG.playerZ);
+  player.rotation.z = -state.playerVX * 0.032;
+  player.rotation.y = -state.playerVX * 0.018;
+  player.visible = !(state.invuln > 0 && Math.floor(menuTime * 14) % 2 === 0);
+  if (player.userData.wheels) {
+    for (const w of player.userData.wheels) w.rotation.x -= (speed * dt) / 0.34;
+  }
+  if (player.userData.deliveryBox) {
+    player.userData.deliveryBox.rotation.z = Math.sin(menuTime * 7) * 0.03 * Math.min(1, speed / 15);
+  }
+  if (player.userData.rider) {
+    player.userData.rider.position.y = Math.sin(menuTime * (6 + speed * 0.55) + 0.6) * 0.03 * Math.min(1, speed / 12);
+  }
+
+  /* Jalan & scenery bergerak ke arah kamera */
+  roadTex.offset.y = (roadTex.offset.y + (speed * dt) / ROAD_SEGMENT_LEN) % 1;
+  for (const s of scenery) {
+    s.obj.position.z += speed * dt;
+    if (s.obj.position.z > 20) s.obj.position.z -= SCENERY_TOTAL;
+    if (s.type === 'customer') {
+      const arm = s.obj.getObjectByName('waveArm');
+      if (arm) arm.rotation.z = Math.sin(menuTime * 6 + s.phase) * 0.55;
+      s.obj.position.y = 0.22 + Math.abs(Math.sin(menuTime * 3.2 + s.phase)) * 0.05;
+    }
+  }
+  for (const cloud of clouds) {
+    cloud.position.x += dt * 0.7;
+    if (cloud.position.x > 85) cloud.position.x = -85;
+  }
+
+  /* Spawn entitas berdasarkan jarak tempuh */
+  if (playing) {
+    state.distanceSinceSpawn += speed * dt;
+    if (state.distanceSinceSpawn >= state.nextSpawnIn) {
+      state.distanceSinceSpawn = 0;
+      state.nextSpawnIn = rand(13, 19) * (speed / CONFIG.baseSpeed) ** 0.35;
+      spawnPattern();
+    }
+  }
+
+  /* Entitas: gerak, animasi, tabrakan */
+  for (let i = entities.length - 1; i >= 0; i--) {
+    const e = entities[i];
+    e.obj.position.z += speed * dt;
+    if (e.type === 'crate') {
+      e.obj.rotation.y += dt * 2.4;
+      e.obj.position.y = 0.95 + Math.sin(menuTime * 3.4 + e.phase) * 0.14;
+      const ring = e.obj.getObjectByName('crateRing');
+      if (ring) { const s = 1 + Math.sin(menuTime * 5 + e.phase) * 0.12; ring.scale.set(s, s, 1); }
+    }
+    if (playing && !e.resolved) {
+      const dz = Math.abs(e.obj.position.z - CONFIG.playerZ);
+      const dx = Math.abs(e.x - state.playerX);
+      if (dz < 0.95 && dx < e.radius + 0.52) {
+        e.resolved = true;
+        if (e.type === 'crate') { onPickup(e); scene.remove(e.obj); entities.splice(i, 1); continue; }
+        if (state.invuln <= 0) onCrash(e);
+      } else if (e.obj.position.z > CONFIG.playerZ + 1.4) {
+        e.resolved = true;
+        if (e.type === 'crate' && state.combo >= 4) {
+          state.combo = 0; state.comboTimer = 0;
+          toast('📦 Crate kelewat — combo hangus!', 900);
+        }
+      }
+    }
+    if (e.obj.position.z > CONFIG.despawnZ) { scene.remove(e.obj); entities.splice(i, 1); }
+  }
+
+  updateParticles(dt);
+
+  /* Kamera mengikuti + guncangan saat nabrak */
+  state.shake = Math.max(0, state.shake - dt * 1.4);
+  const shakeX = state.shake > 0 ? rand(-1, 1) * state.shake * 0.35 : 0;
+  const shakeY = state.shake > 0 ? rand(-1, 1) * state.shake * 0.25 : 0;
+  const camX = state.playerX * 0.55;
+  camera.position.set(
+    CAM_BASE.x + camX + shakeX,
+    CAM_BASE.y + Math.sin(menuTime * 1.7) * 0.07 + shakeY,
+    CAM_BASE.z
+  );
+  camera.lookAt(state.playerX * 0.72, 1.7, -11);
+
+  if (playing || state.mode === 'paused') updateHUD();
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (state.mode !== 'paused') update(dt);
+  renderer.render(scene, camera);
+}
+
+showBest();
+updateHUD();
+animate();
+</script>
+</body>
+</html>
